@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyAction, emptyLedger, LedgerError, summarizeDay } from './ledger.mjs';
+import { dayReviewVersion } from './public/reports.mjs';
 
 const day = '2026-12-13';
 const nextDay = '2026-12-14';
@@ -55,4 +56,31 @@ test('دفعتان من موردين، والمرتجع والتالف يحاف�
   assert.equal(summary.net, -5000);
   assert.equal(summary.purchases, summary.costSold + summary.waste + summary.stockLoss);
   assert.equal(summary.paid, 6500);
+});
+
+test('تجميع الكاش والبيع الآجل واحتساب كامل الشراء، مع حفظ نتيجة الإقفال', () => {
+  const { ledger, add, supplier, customer } = scenario();
+  add({ type: 'dailyPurchase', partyId: supplier.id, quantity: '100', amount: '4000', method: 'cash' });
+  const cash = add({ type: 'cashSale', amount: '2500' });
+  const credit = add({ type: 'dailyCredit', partyId: customer.id, quantity: '20', rate: '50' });
+  add({ type: 'expense', label: 'نقل', amount: '100', method: 'cash' });
+
+  const before = summarizeDay(ledger, day);
+  assert.equal(before.net, -60000);
+  assert.equal(before.dayCost, 400000);
+  const oldReview = dayReviewVersion(ledger);
+  assert.equal(add({ type: 'cashSale', amount: '3500' }).id, cash.id);
+  assert.equal(ledger.entries.filter(entry => entry.type === 'cashSale').length, 1);
+  assert.throws(() => add({ type: 'close', confirmed: true, expectedVersion: oldReview }), LedgerError);
+
+  const { summary } = add({ type: 'close', confirmed: true, expectedVersion: dayReviewVersion(ledger) });
+  assert.equal(summary.cashSales, 350000);
+  assert.equal(summary.creditSales, 100000);
+  assert.equal(summary.net, 40000);
+  assert.throws(() => add({ type: 'cashSale', amount: '0' }), LedgerError);
+  add({ type: 'settlement', date: nextDay, partyId: customer.id, invoiceId: credit.id, amount: '250', method: 'cash' });
+  assert.equal(credit.total - credit.paid, 75000);
+  assert.equal(summarizeDay(ledger, nextDay).sales, 0);
+  assert.equal(summarizeDay(ledger, nextDay).dayCost, 0);
+  assert.equal(ledger.closures[day].summary.net, 40000);
 });

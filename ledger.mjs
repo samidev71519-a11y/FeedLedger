@@ -1,4 +1,4 @@
-import { summarizeDay } from './public/reports.mjs';
+import { dayReviewVersion, summarizeDay } from './public/reports.mjs';
 export { summarizeDay };
 
 export class LedgerError extends Error {}
@@ -76,14 +76,52 @@ export function applyAction(state, action, actor, limit = today()) {
   record.note = String(action.note ?? '').trim().slice(0, 240);
   if (action.type === 'close') {
     requireValue(action.confirmed === true, 'أكّد مراجعة الكميات المتبقية قبل الإقفال.');
-    requireValue(action.expectedVersion === state.entries.length, 'تغيّرت حركة الدفتر. راجع الأرقام المحدثة قبل الإقفال.');
+    requireValue(action.expectedVersion === dayReviewVersion(state), 'تغيّرت حركة الدفتر. راجع الأرقام المحدثة قبل الإقفال.');
     const summary = summarizeDay(state, date);
     const closure = { ...record, summary };
     state.closures[date] = closure;
     return closure;
   }
 
-  if (['sale', 'purchase', 'openingStock'].includes(action.type)) {
+  if (action.type === 'cashSale') {
+    const total = amount(action.amount, 'إجمالي البيع الكاش');
+    const previous = state.entries.find(entry => entry.type === 'cashSale' && entry.date === date);
+    if (previous) {
+      if (previous.total !== total) {
+        previous.total = total;
+        previous.payment = total;
+        previous.revision = (previous.revision ?? 0) + 1;
+      }
+      return previous;
+    }
+    Object.assign(record, { total, payment: total, method: 'cash', flow: 'received' });
+  } else if (action.type === 'dailyPurchase' || action.type === 'dailyCredit') {
+    const credit = action.type === 'dailyCredit';
+    const party = state.parties.find(item => item.id === action.partyId && item.role === (credit ? 'customer' : 'supplier'));
+    requireValue(party, credit ? 'اختر العميل.' : 'اختر المورد.');
+    record.partyId = party.id;
+    record.quantity = amount(action.quantity, 'عدد حلق القضب', 1000, 1);
+    if (credit) {
+      record.rate = amount(action.rate, 'سعر الحلقة', 100, 1);
+      record.total = portion(record.rate, record.quantity, 1000);
+      requireValue(record.total > 0 && record.total <= 100_000_000, 'تحقق من إجمالي البيع الآجل.');
+      record.payment = 0;
+    } else {
+      record.total = amount(action.amount, 'إجمالي الشراء', 100, 1);
+      record.payment = action.payment === '' || action.payment == null ? record.total : amount(action.payment, 'المدفوع للمورد');
+      requireValue(record.payment <= record.total, 'المبلغ المدفوع يتجاوز إجمالي الشراء.');
+      if (record.payment) {
+        record.method = method(action.method);
+        record.flow = 'paid';
+      }
+    }
+    if (action.dueDate) {
+      requireValue(validDate(action.dueDate) && action.dueDate >= date, 'اختر تاريخ استحقاق يوافق تاريخ الحركة أو يأتي بعده.');
+      record.dueDate = action.dueDate;
+    }
+    record.paid = record.payment;
+    record.returned = 0;
+  } else if (['sale', 'purchase', 'openingStock'].includes(action.type)) {
     const isSale = action.type === 'sale';
     const opening = action.type === 'openingStock';
     const party = state.parties.find(item => item.id === action.partyId && item.role === (isSale ? 'customer' : 'supplier'));
@@ -157,7 +195,7 @@ export function applyAction(state, action, actor, limit = today()) {
     record.method = method(action.method);
     record.flow = party.role === 'customer' ? 'received' : 'paid';
     const invoices = state.entries.filter(entry => entry.partyId === party.id && entry.date <= date
-      && ['sale', 'purchase', 'openingDebt'].includes(entry.type) && outstanding(entry) > 0
+      && ['sale', 'purchase', 'openingDebt', 'dailyCredit', 'dailyPurchase'].includes(entry.type) && outstanding(entry) > 0
       && (!action.invoiceId || action.invoiceId === entry.id))
       .sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number);
     requireValue(invoices.reduce((sum, entry) => sum + outstanding(entry), 0) >= record.payment, 'قيمة الدفعة تتجاوز الرصيد المتاح لتسديده.');

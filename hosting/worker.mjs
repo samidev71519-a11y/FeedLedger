@@ -1,5 +1,6 @@
 import { applyAction, emptyLedger, LedgerError, summarizeDay, today } from '../ledger.mjs';
 import { loadLedger, saveLedger } from './storage.mjs';
+import { pageForPath } from '../public/routes.mjs';
 
 const responseHeaders = {
   'Cache-Control': 'no-store',
@@ -53,8 +54,9 @@ export function makeWorker(assets) {
       const { pathname } = url;
       const user = signedInUser(request);
       const read = request.method === 'GET';
-      if (read && Object.hasOwn(assets, pathname)) {
-        const [content, mime] = assets[pathname];
+      const assetPath = pageForPath(pathname) ? '/' : pathname;
+      if (read && Object.hasOwn(assets, assetPath)) {
+        const [content, mime] = assets[assetPath];
         return new Response(content, { headers: { ...responseHeaders, 'Content-Type': `${mime}; charset=utf-8` } });
       }
       if (!user) return json({ error: 'سجّل الدخول بحساب ChatGPT.' }, 401);

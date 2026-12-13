@@ -15,21 +15,23 @@ const paths = {
   '/': ['index.html', 'text/html'],
   '/styles.css': ['styles.css', 'text/css'],
   '/app.mjs': ['app.mjs', 'text/javascript'],
+  '/routes.mjs': ['routes.mjs', 'text/javascript'],
   '/reports.mjs': ['reports.mjs', 'text/javascript']
 };
 const assets = {};
 for (const [route, [file, contentType]] of Object.entries(paths)) assets[route] = [await read(`public/${file}`), contentType];
 
 const source = `
-const { summarizeDay } = (() => {
+const { dayReviewVersion, summarizeDay } = (() => {
 ${await moduleBody('public/reports.mjs')}
-return { summarizeDay };
+return { dayReviewVersion, summarizeDay };
 })();
 const { applyAction, emptyLedger, LedgerError, today } = (() => {
 ${await moduleBody('ledger.mjs')}
 return { applyAction, emptyLedger, LedgerError, today };
 })();
 ${await moduleBody('hosting/storage.mjs')}
+${await moduleBody('public/routes.mjs')}
 ${await moduleBody('hosting/worker.mjs')}
 const assets = ${JSON.stringify(assets)};
 export default makeWorker(assets);

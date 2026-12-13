@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSy
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyAction, emptyLedger, LedgerError, summarizeDay, today } from './ledger.mjs';
+import { pageForPath } from './public/routes.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const dataDir = resolve(process.env.FEEDLEDGER_DATA_DIR || resolve(root, 'data'));
@@ -56,6 +57,7 @@ async function readBody(request) {
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/app.mjs', ['app.mjs', 'text/javascript']],
+  ['/routes.mjs', ['routes.mjs', 'text/javascript']],
   ['/reports.mjs', ['reports.mjs', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']]
 ]);
@@ -70,8 +72,9 @@ const server = createServer(async (request, response) => {
   const token = request.headers.cookie?.match(/(?:^|;\s*)feed_session=([0-9a-f]{64})(?:;|$)/)?.[1];
   const authenticated = token && sessions.get(token) > Date.now() && database.account;
   try {
-    if (request.method === 'GET' && assets.has(url.pathname)) {
-      const [asset, mime] = assets.get(url.pathname);
+    const assetPath = pageForPath(url.pathname) ? '/' : url.pathname;
+    if (request.method === 'GET' && assets.has(assetPath)) {
+      const [asset, mime] = assets.get(assetPath);
       response.writeHead(200, { 'Content-Type': `${mime}; charset=utf-8` });
       return response.end(readFileSync(resolve(root, 'public', asset)));
     }

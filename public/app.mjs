@@ -1,4 +1,5 @@
-import { summarizeDay } from './reports.mjs';
+import { dayReviewVersion, summarizeDay } from './reports.mjs';
+import { pageForPath, pagePaths } from './routes.mjs';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -49,15 +50,20 @@ const pages = {
   reports: ['الأرباح والتقارير', 'chart'],
   settings: ['الإعدادات', 'settings']
 };
-const labels = { sale: 'بيع', purchase: 'شراء', openingStock: 'مخزون افتتاحي', expense: 'مصروف', stockLoss: 'تالف', settlement: 'تسوية', openingDebt: 'رصيد افتتاحي', openingCash: 'رصيد الصندوق', return: 'مرتجع' };
+const labels = { cashSale: 'بيع كاش', dailyCredit: 'بيع آجل', dailyPurchase: 'شراء قضب', sale: 'بيع', purchase: 'شراء', openingStock: 'مخزون افتتاحي', expense: 'مصروف', stockLoss: 'تالف', settlement: 'تسوية', openingDebt: 'رصيد افتتاحي', openingCash: 'رصيد الصندوق', return: 'مرتجع' };
 const payments = { cash: 'نقدًا', transfer: 'تحويل', card: 'بطاقة' };
-const invoiceTypes = ['sale', 'purchase', 'openingDebt'];
+const invoiceTypes = ['sale', 'purchase', 'openingDebt', 'dailyCredit', 'dailyPurchase'];
 const party = id => state.ledger.parties.find(item => item.id === id);
 const product = id => state.ledger.products.find(item => item.id === id);
 const entry = id => state.ledger.entries.find(item => item.id === id);
 const balance = item => item.total - item.returned - item.paid;
 const closure = () => state.ledger.closures[state.date];
-const currentDay = () => closure()?.summary ?? summarizeDay(state.ledger, state.date);
+function daySummary(date) {
+  const saved = state.ledger.closures[date]?.summary;
+  if (saved?.dayCost !== undefined) return saved;
+  return { ...summarizeDay(state.ledger, date), ...saved };
+}
+const currentDay = () => daySummary(state.date);
 const dateEntries = () => state.ledger.entries.filter(item => item.date === state.date);
 const typeLabel = item => item.type === 'settlement' ? (item.flow === 'received' ? 'تحصيل من عميل' : 'سداد لمورد') : labels[item.type];
 const lineLabel = item => safe(product(item.productId)?.name ?? 'صنف');
@@ -107,8 +113,8 @@ function renderAuth(setup) {
 }
 
 function navigation(key) {
-  return '<button class="nav-item' + (state.page === key ? ' active' : '') + '" data-action="page" data-page="' + key + '" ' +
-    (state.page === key ? 'aria-current="page"' : '') + '>' + icon(pages[key][1]) + '<span>' + pages[key][0] + '</span></button>';
+  return '<a class="nav-item' + (state.page === key ? ' active' : '') + '" href="' + pagePaths[key] + '" data-action="page" data-page="' + key + '" ' +
+    (state.page === key ? 'aria-current="page"' : '') + '>' + icon(pages[key][1]) + '<span>' + pages[key][0] + '</span></a>';
 }
 
 function dateControl() {
@@ -120,7 +126,7 @@ function render() {
   const views = { dashboard, sales: () => invoices('sale'), purchases: () => invoices('purchase'), inventory, accounts, activity, reports, settings };
   app.innerHTML = '<div class="shell"><aside id="sidebar" class="sidebar' + (state.menu ? ' menu-open' : '') + '">' + brand() +
     '<nav aria-label="التنقل الرئيسي"><div class="nav-group"><span>المتابعة</span>' + ['dashboard', 'activity', 'reports'].map(navigation).join('') +
-    '</div><div class="nav-group"><span>العمليات</span>' + ['sales', 'purchases', 'inventory', 'accounts'].map(navigation).join('') +
+    '</div><div class="nav-group"><span>العمليات</span>' + ['sales', 'purchases', 'accounts'].map(navigation).join('') +
     '</div></nav><div class="sidebar-bottom">' + navigation('settings') +
     '<div class="profile"><span class="avatar">' + safe([...state.account][0]) + '</span><span><strong>' + safe(state.account) + '</strong><small>حساب الإدارة</small></span><button class="icon-button" title="تسجيل الخروج" aria-label="تسجيل الخروج" data-action="logout">' + icon('logout') +
     '</button></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb"><button data-action="menu" class="icon-button menu-button" aria-label="القائمة" aria-controls="sidebar" aria-expanded="' + state.menu + '">' + icon('menu') +
@@ -143,15 +149,16 @@ function dashboard() {
   const closed = closure();
   const open = !closed;
   const dayActions = dateControl() + (open ? button('إقفال اليوم', 'lock', 'closeDay', 'primary') : statusPill(state.date));
-  const breakdown = [['صافي المبيعات', day.sales], ['تكلفة الأعلاف المباعة', day.costSold], ['المتبقي والتالف', day.waste + day.stockLoss], ['المصروفات', day.expenses]];
-  const operations = open ? '<div class="quick-actions">' + button('بيع جديد', 'plus', 'form:sale', 'primary') +
-    button('شراء جديد', 'bag', 'form:purchase') + button('تسجيل مصروف', 'wallet', 'form:expense') + button('تحصيل أو سداد', 'receipt', 'form:settlement') + '</div>' : '';
+  const breakdown = [['صافي المبيعات', day.sales], ['تكلفة اليوم', day.dayCost], ['المصروفات', day.expenses]];
+  const operations = open ? '<div class="quick-actions">' + button('شراء قضب', 'bag', 'form:dailyPurchase', 'primary') +
+    cashSaleButton() + button('بيع آجل', 'users', 'form:dailyCredit') + button('تسجيل مصروف', 'wallet', 'form:expense') +
+    button('تحصيل أو سداد', 'receipt', 'form:settlement') + '</div>' : '';
   return heading('لوحة اليوم', dateLabel(state.date), dayActions) + operations +
-    '<div class="metric-grid">' + metric('صافي المبيعات', day.sales, 'cart', 'mint', 'النقد والآجل بعد المرتجعات') +
-    metric('المشتريات', day.purchases, 'bag', 'sand', 'تكلفة مشتريات اليوم') +
-    metric('المصروفات', day.expenses, 'wallet', 'rose', 'المصروفات المسجلة اليوم') +
-    metric('تكلفة المتبقي', day.waste, 'box', 'amber', open ? 'تُسجّل خسارة عند الإقفال' : 'سُجّلت خسارة عند الإقفال') + '</div>' +
-    '<div class="dashboard-columns"><section class="result-card"><div class="result-title"><span class="result-icon">' + icon(day.net < 0 ? 'loss' : 'trend') + '</span><div><h2>نتيجة اليوم</h2><p>' +
+    '<div class="metric-grid">' + metric('مبيعات الكاش', day.cashSales, 'wallet', 'mint', 'إجمالي البيع الكاش لليوم') +
+    metric('المبيعات الآجلة', day.creditSales, 'users', 'sand', 'إجمالي المبيعات المسجلة على العملاء') +
+    metric('مشتريات القضب', day.purchases, 'bag', 'amber', 'تكلفة مشتريات اليوم كاملة') +
+    metric('المصروفات', day.expenses, 'receipt', 'rose', 'المصروفات المسجلة اليوم') + '</div>' +
+    '<div class="dashboard-columns"><section class="result-card"><div class="result-title"><span class="result-icon">' + icon(day.net < 0 ? 'loss' : 'trend') + '</span><div><h2>ربح أو خسارة اليوم</h2><p>' +
     (open ? 'مبدئية حتى إقفال اليوم' : 'النتيجة النهائية عند الإقفال') + '</p></div>' + (open ? pill('مفتوح', 'dark') : pill('مقفل', 'dark')) +
     '</div><div class="result-number ' + (day.net < 0 ? 'result-loss' : '') + '"><strong>' + cash(day.net) + '</strong><span>' +
     (day.net < 0 ? 'خسارة صافية' : day.net > 0 ? 'ربح صافٍ' : 'تعادل') + '</span></div><div class="result-breakdown">' +
@@ -160,7 +167,16 @@ function dashboard() {
       '<div class="week-chart" id="week-chart" aria-label="الربح والخسارة خلال سبعة أيام"></div><div class="legend"><span><i></i>ربح</span><span><i></i>خسارة</span><span><i></i>يوم مفتوح</span></div>', 'chart-panel') + '</div>' +
     '<div class="dashboard-columns lower">' +
     panel('آخر حركات اليوم', button('عرض الكل', 'arrow', 'page', 'plain', 'data-page="activity"'), movementTable(dateEntries().slice(-5).reverse()), 'movements') +
-    panel('المتبقي من الأعلاف', '', leftoverTable(day.leftovers, Boolean(closed))) + '</div>';
+    panel('المبيعات الآجلة اليوم', '', creditSalesTable()) + '</div>';
+}
+
+const cashSaleEntry = () => dateEntries().find(item => item.type === 'cashSale');
+const cashSaleButton = () => button(cashSaleEntry() ? 'تعديل إجمالي الكاش' : 'تسجيل إجمالي الكاش', 'wallet', 'form:cashSale');
+
+function creditSalesTable() {
+  return table(['العميل', 'حلق القضب', 'سعر الحلقة', 'إجمالي البيع'], dateEntries().filter(item => item.type === 'dailyCredit').reverse().map(item => [
+    accountLink(item), qty(item.quantity), cash(item.rate), cash(item.total)
+  ]), 'لا توجد مبيعات آجلة مسجلة لهذا اليوم.');
 }
 
 function drawWeek() {
@@ -191,21 +207,33 @@ function leftoverTable(leftovers, closed = false) {
   ]), 'لا توجد كميات متبقية لهذا اليوم.');
 }
 
-function movementTable(items) {
+function movementTable(items, blank) {
   return table(['العملية', 'الحساب / الوصف', 'القيمة', 'المستند'], items.map(item => [
-    pill(typeLabel(item), item.type === 'sale' ? 'mint' : item.type === 'expense' ? 'rose' : ''), item.partyId ? accountLink(item) : safe(item.label || item.note || '—'), cash(item.total), invoiceLink(item)
-  ]));
+    pill(typeLabel(item), ['sale', 'cashSale', 'dailyCredit'].includes(item.type) ? 'mint' : item.type === 'expense' ? 'rose' : ''), item.partyId ? accountLink(item) : safe(item.label || item.note || '—'), cash(item.total), invoiceLink(item)
+  ]), blank);
 }
 
 function invoices(type) {
   const sale = type === 'sale';
   const rows = dateEntries().filter(item => item.type === type).reverse();
+  const day = currentDay();
+  const cashEntry = cashSaleEntry();
+  const dailyPurchases = dateEntries().filter(item => item.type === 'dailyPurchase').reverse();
   return heading(sale ? 'المبيعات' : 'المشتريات', dateLabel(state.date), dateControl() +
-    (closure() ? statusPill(state.date) : button(sale ? 'بيع جديد' : 'شراء جديد', 'plus', 'form:' + type, 'primary'))) +
-    panel(sale ? 'فواتير البيع' : 'فواتير الشراء', '', table(['الفاتورة', sale ? 'العميل' : 'المورد', 'الصافي', sale ? 'المقبوض' : 'المدفوع', 'المتبقي', sale ? 'مجمل الربح' : 'ربح الكميات المباعة'], rows.map(item => [
+    (closure() ? statusPill(state.date) : sale
+      ? cashSaleButton() + button('بيع آجل', 'plus', 'form:dailyCredit', 'primary')
+      : button('شراء قضب', 'plus', 'form:dailyPurchase', 'primary'))) +
+    (sale ? '<div class="metric-grid two">' + metric('مبيعات الكاش', day.cashSales, 'wallet', 'mint') +
+      metric('المبيعات الآجلة', day.creditSales, 'users', 'sand') + '</div>' +
+      panel('إجمالي الكاش المسجّل', cashEntry ? invoiceLink(cashEntry) : '', '<p class="panel-copy">' +
+      (cashEntry ? cash(cashEntry.total) : 'لم يُسجّل إجمالي الكاش لهذا اليوم.') + '</p>') +
+      panel('المبيعات الآجلة', '', creditSalesTable())
+      : panel('مشتريات القضب', '', table(['المستند', 'المورد', 'حلق القضب', 'إجمالي الشراء', 'المدفوع', 'المتبقي للمورد'], dailyPurchases.map(item => [
+        invoiceLink(item), accountLink(item), qty(item.quantity), cash(item.total), cash(item.paid), cash(balance(item))
+      ]), 'لا توجد مشتريات قضب لهذا اليوم.'))) +
+    (rows.length ? panel(sale ? 'فواتير البيع السابقة' : 'فواتير الشراء السابقة', '', table(['الفاتورة', sale ? 'العميل' : 'المورد', 'الصافي', sale ? 'المقبوض' : 'المدفوع', 'المتبقي'], rows.map(item => [
       invoiceLink(item), item.partyId ? accountLink(item) : 'عميل نقدي', cash(item.total - item.returned), cash(item.paid), cash(balance(item)),
-      signed(sale ? saleProfit(item) : batchStats(item).profit)
-    ]), sale ? 'لا توجد مبيعات في التاريخ المحدد.' : 'لا توجد مشتريات في التاريخ المحدد.'));
+    ]))) : '');
 }
 
 function inventory() {
@@ -236,11 +264,30 @@ function accounts() {
     '</div>' + group('customer', 'العملاء') + group('supplier', 'الموردون');
 }
 
+function searchText(value) {
+  return String(value ?? '').normalize('NFKC').toLowerCase()
+    .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/[\p{M}ـ]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function matchesMovement(item, query) {
+  const fields = [
+    item.number, entry(item.invoiceId)?.number, item.label, item.note, typeLabel(item),
+    party(item.partyId)?.name, product(item.productId)?.name,
+    ...(['dailyCredit', 'dailyPurchase'].includes(item.type) ? ['قضب'] : []),
+    ...(item.items ?? []).map(line => product(line.productId)?.name)
+  ];
+  return fields.some(value => searchText(value).includes(query));
+}
+
 function activity() {
-  const query = state.query.trim().toLowerCase();
+  const query = searchText(state.query).replace(/^#\s*(?=\d)/, '');
   const list = dateEntries().filter(item => (!state.filter || item.type === state.filter) &&
-    (!query || [item.number, item.label, item.note, party(item.partyId)?.name, ...((item.items ?? []).map(line => product(line.productId)?.name))]
-      .some(value => String(value ?? '').toLowerCase().includes(query)))).reverse();
+    (!query || matchesMovement(item, query))).reverse();
   const filters = '<form class="filters" data-form="filter"><label>' + icon('search') + '<input name="query" aria-label="بحث في الحركة" placeholder="ابحث برقم المستند أو الاسم" value="' +
     safe(state.query) + '"></label><select name="type" aria-label="نوع الحركة"><option value="">كل العمليات</option>' +
     Object.entries(labels).map(([key, label]) => option(key, label, state.filter === key)).join('') + '</select><button class="button secondary">بحث</button></form>';
@@ -252,32 +299,32 @@ function activity() {
     '<div class="metric-grid three">' + metric('إجمالي المقبوضات', day.received, 'trend', 'mint') + metric('إجمالي المدفوعات', day.paid, 'loss', 'rose') +
     metric('رصيد الصندوق النقدي', cashBalance, 'wallet', 'sand') + '</div>' +
     panel('طرق الدفع', '', table(['طريقة الدفع', 'المقبوضات', 'المدفوعات'], Object.entries(day.cashByMethod).map(([key, values]) => [payments[key], cash(values.received), cash(values.paid)]))) +
-    panel('جميع حركات اليوم', filters, movementTable(list));
+    panel('جميع حركات اليوم', filters, movementTable(list, query || state.filter ? 'لا توجد حركات تطابق البحث أو التصفية.' : undefined));
 }
 
 function reports() {
   const dates = Array.from(new Set([...Object.keys(state.ledger.closures), ...state.ledger.entries.map(item => item.date)]))
     .filter(date => date.startsWith(state.month + '-')).sort().reverse();
-  const charts = dates.map(date => ({ date, closed: state.ledger.closures[date], day: state.ledger.closures[date]?.summary ?? summarizeDay(state.ledger, date) }));
+  const charts = dates.map(date => ({ date, closed: state.ledger.closures[date], day: daySummary(date) }));
   const final = charts.filter(row => row.closed);
   const pending = charts.filter(row => !row.closed);
   const sum = (rows, key) => rows.reduce((total, item) => total + item.day[key], 0);
   return heading('الأرباح والتقارير', monthFormat.format(new Date(state.month + '-01T12:00:00Z')),
     '<label class="date-control">' + icon('calendar') + '<input type="month" aria-label="شهر التقرير" data-control="month" max="' + state.today.slice(0, 7) + '" value="' + state.month + '"></label>') +
-    '<div class="metric-grid">' + metric('صافي نتائج الأيام المقفلة', sum(final, 'net'), 'trend', 'mint', final.length + ' يوم مقفل') +
-    metric('خسارة المتبقي والتالف', sum(final, 'waste') + sum(final, 'stockLoss'), 'box', 'amber', 'الأيام المقفلة') +
-    metric('مصروفات الأيام المقفلة', sum(final, 'expenses'), 'wallet', 'rose') +
+    '<div class="metric-grid">' + metric('صافي الربح أو الخسارة', sum(final, 'net'), 'trend', 'mint', final.length + ' يوم مقفل') +
+    metric('إجمالي أرباح الأيام الرابحة', sum(final.filter(row => row.day.net > 0), 'net'), 'trend', 'mint', 'الأيام المقفلة') +
+    metric('إجمالي خسائر الأيام الخاسرة', -sum(final.filter(row => row.day.net < 0), 'net'), 'loss', 'rose', 'الأيام المقفلة') +
     metric('نتيجة الأيام المفتوحة', sum(pending, 'net'), 'history', 'sand', pending.length + ' يوم بانتظار الإقفال') + '</div>' +
-    panel('تفاصيل كل يوم', '', table(['اليوم', 'الحالة', 'صافي المبيعات', 'تكلفة المبيع', 'المتبقي والتالف', 'المصروفات', 'النتيجة'], charts.map(({date, day}) => [
-      button(dateLabel(date), '', 'showDay', 'plain', 'data-date="' + date + '"'), statusPill(date), cash(day.sales), cash(day.costSold), cash(day.waste + day.stockLoss), cash(day.expenses), signed(day.net)
+    panel('تفاصيل كل يوم', '', table(['اليوم', 'الحالة', 'صافي المبيعات', 'تكلفة اليوم', 'المصروفات', 'الربح أو الخسارة'], charts.map(({date, day}) => [
+      button(dateLabel(date), '', 'showDay', 'plain', 'data-date="' + date + '"'), statusPill(date), cash(day.sales), cash(day.dayCost), cash(day.expenses), signed(day.net)
     ]), 'لا توجد حركات مسجلة في هذا الشهر.'));
 }
 
 function settings() {
   const opening = state.ledger.entries.find(item => item.type === 'openingCash');
   return heading('الإعدادات', '') + panel('النسخ الاحتياطي', '<a class="button primary" href="/api/backup" download>' + icon('download') +
-    'تنزيل نسخة البيانات</a>', '<p class="panel-copy">تحتوي النسخة على الأصناف والحسابات والحركات ونتائج الإقفال.</p>') +
-    panel('الأرصدة الافتتاحية', '', '<div class="settings-actions">' + button('مخزون افتتاحي', 'box', 'form:openingStock') +
+    'تنزيل نسخة البيانات</a>', '<p class="panel-copy">تحتوي النسخة على الحسابات والحركات ونتائج الإقفال.</p>') +
+    panel('الأرصدة الافتتاحية', '', '<div class="settings-actions">' +
     button('رصيد عميل أو مورد', 'users', 'form:openingDebt') + (opening ? '<span>رصيد الصندوق الافتتاحي ' + cash(opening.total) + '</span>' : button('رصيد الصندوق', 'wallet', 'form:openingCash')) + '</div>');
 }
 
@@ -344,6 +391,33 @@ function invoiceRow(type) {
 }
 
 function formDialog(type) {
+  if (type === 'cashSale') {
+    const previous = cashSaleEntry();
+    const fields = '<p>' + dateLabel(state.date) + '</p><input type="hidden" name="date" value="' + state.date + '">' +
+      field('إجمالي مبيعات الكاش', 'amount', 'number', 'required ' + moneyAttrs +
+        (previous ? ' value="' + (previous.total / 100).toFixed(2) + '"' : '')) +
+      '<p class="field-help">أدخل إجمالي مبيعات الكاش لهذا اليوم. التحصيل من العملاء يُسجّل في التحصيل أو السداد.</p>';
+    return modal(previous ? 'تعديل إجمالي الكاش' : 'تسجيل إجمالي الكاش', formBody(type, fields));
+  }
+  if (type === 'dailyCredit' || type === 'dailyPurchase') {
+    const credit = type === 'dailyCredit';
+    const role = credit ? 'customer' : 'supplier';
+    if (!state.ledger.parties.some(item => item.role === role)) {
+      return modal(credit ? 'أضف عميلًا أولًا' : 'أضف المورد أولًا',
+        button(credit ? 'إضافة عميل' : 'إضافة مورد', 'plus', credit ? 'form:party' : 'newSupplier', 'primary'));
+    }
+    let fields = dateField() + select(credit ? 'العميل' : 'المورد', 'partyId', option('', credit ? 'اختر العميل' : 'اختر المورد') + partyOptions(role)) +
+      field('عدد حلق القضب', 'quantity', 'number', quantityAttrs);
+    if (credit) {
+      fields += field('سعر الحلقة', 'rate', 'number', 'required ' + moneyAttrs) + dueField() + noteField();
+    } else {
+      fields += field('إجمالي الشراء', 'amount', 'number', 'required ' + moneyAttrs) +
+        field('المدفوع للمورد', 'payment', 'number', moneyAttrs + ' placeholder="اتركه فارغًا للدفع الكامل"') + methods() + noteField();
+    }
+    fields = '<div class="form-grid">' + fields + '</div>';
+    if (credit) fields += '<div class="invoice-total"><span>إجمالي البيع الآجل</span><strong data-credit-total>' + cash(0) + '</strong></div>';
+    return modal(credit ? 'تسجيل بيع آجل' : 'تسجيل شراء قضب', formBody(type, fields));
+  }
   if (['sale', 'purchase', 'openingStock'].includes(type)) {
     if (!state.ledger.products.length) {
       return modal('أضف صنفًا أولًا', '<p>أضف الصنف ووحدة قياسه قبل تسجيل الكميات.</p>' + button('إضافة صنف', 'plus', 'form:product', 'primary'));
@@ -389,15 +463,14 @@ function formDialog(type) {
 function reviewClose() {
   const day = currentDay();
   const fields = '<div class="closing-date">' + icon('calendar') + '<strong>' + dateLabel(state.date) + '</strong></div>' +
-    '<div class="close-summary"><div><span>صافي المبيعات</span><strong>' + cash(day.sales) + '</strong></div>' +
-    '<div><span>تكلفة الأعلاف المباعة</span><strong>' + cash(day.costSold) + '</strong></div>' +
-    '<div><span>خسارة الكمية المتبقية</span><strong>' + cash(day.waste) + '</strong></div>' +
-    (day.stockLoss ? '<div><span>خسارة التالف المسجّل</span><strong>' + cash(day.stockLoss) + '</strong></div>' : '') +
+    '<div class="close-summary"><div><span>مبيعات الكاش</span><strong>' + cash(day.cashSales) + '</strong></div>' +
+    '<div><span>المبيعات الآجلة</span><strong>' + cash(day.creditSales) + '</strong></div>' +
+    '<div><span>صافي المبيعات</span><strong>' + cash(day.sales) + '</strong></div>' +
+    '<div><span>تكلفة اليوم</span><strong>' + cash(day.dayCost) + '</strong></div>' +
     '<div><span>المصروفات</span><strong>' + cash(day.expenses) + '</strong></div>' +
-    '<div class="close-net"><span>النتيجة النهائية</span><strong>' + signed(day.net) + '</strong></div></div>' +
-    '<h3>مراجعة الكميات المتبقية</h3>' + leftoverTable(day.leftovers, true) +
-    '<label class="check"><input type="checkbox" name="confirmed" required><span>راجعت الكميات المتبقية وأؤكد تسجيل تكلفتها خسارة وإقفال اليوم.</span></label>' +
-    '<input type="hidden" name="date" value="' + state.date + '"><input type="hidden" name="expectedVersion" value="' + state.ledger.entries.length + '">';
+    '<div class="close-net"><span>' + (day.net < 0 ? 'الخسارة الصافية' : day.net > 0 ? 'الربح الصافي' : 'تعادل') + '</span><strong>' + signed(day.net) + '</strong></div></div>' +
+    '<label class="check"><input type="checkbox" name="confirmed" required><span>راجعت المبيعات والمشتريات، وأؤكد احتساب تكلفة القضب كاملة على هذا اليوم بما فيها الكمية التي لم تُبع.</span></label>' +
+    '<input type="hidden" name="date" value="' + state.date + '"><input type="hidden" name="expectedVersion" value="' + dayReviewVersion(state.ledger) + '">';
   modal('إقفال اليوم', formBody('close', fields, 'اعتماد الإقفال'), true);
 }
 
@@ -421,6 +494,8 @@ function detail(item) {
   modal(typeLabel(item) + ' #' + item.number, '<div class="close-summary">' +
     [['التاريخ', dateLabel(item.date)], ['الحساب', accountLink(item)], ['المبلغ', cash(item.total - (item.returned ?? 0))],
       ...(item.productId && item.quantity ? [['الصنف والكمية', lineLabel(item) + ' · ' + qty(item.quantity) + ' ' + safe(product(item.productId)?.unit)]] : []),
+      ...(['dailyCredit', 'dailyPurchase'].includes(item.type) ? [['عدد حلق القضب', qty(item.quantity)]] : []),
+      ...(item.type === 'dailyCredit' ? [['سعر الحلقة', cash(item.rate)]] : []),
       ...invoiceFields, ...profitRow, ['طريقة الدفع', payments[item.method] ?? '—'], ['سجّله', safe(item.actor)],
       ['ملاحظات', safe(item.note || item.label || '—')]].map(([label, value]) => '<div><span>' + label + '</span><strong>' + value + '</strong></div>').join('') +
     '</div>' + (lines ? table(['الصنف', 'الكمية الأصلية', 'سعر الوحدة', 'الصافي', isSale ? 'الربح' : 'الكمية المتبقية'], lines) : '') +
@@ -475,21 +550,49 @@ function refreshSettlement(form) {
     .map(item => option(item.id, '#' + item.number + ' · ' + currency.format(balance(item) / 100) + ' ر.س')).join('');
 }
 
-function go(page, date) {
+function renderPage(page) {
   if (!Object.hasOwn(pages, page)) return;
   state.page = page;
-  if (date) { state.date = date; state.month = date.slice(0, 7); }
   state.menu = false;
   if (dialog.open) dialog.close();
   render();
   window.scrollTo({ top: 0 });
 }
 
+function saveLocation(path = location.pathname) {
+  const view = { date: state.date, month: state.month };
+  if (path === location.pathname) history.replaceState(view, '');
+  else history.pushState(view, '', path);
+}
+
+function restoreLocation(view) {
+  state.date = view?.date ?? state.today;
+  state.month = view?.month ?? state.date.slice(0, 7);
+  renderPage(pageForPath(location.pathname) ?? 'dashboard');
+}
+
+function go(page, date) {
+  if (!Object.hasOwn(pagePaths, page)) return;
+  if (date) { state.date = date; state.month = date.slice(0, 7); }
+  saveLocation(pagePaths[page]);
+  renderPage(page);
+}
+
+window.addEventListener('popstate', event => {
+  if (state.ledger) restoreLocation(event.state);
+});
+
 document.addEventListener('click', async event => {
   const control = event.target.closest('[data-action]');
   if (!control) return;
   const { action, page, date, id } = control.dataset;
-  if (action === 'page') go(page);
+  if (action === 'page') {
+    if (control instanceof HTMLAnchorElement) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+    }
+    go(page);
+  }
   else if (action === 'showDay') go('dashboard', date);
   else if (action === 'menu') {
     state.menu = !state.menu;
@@ -528,9 +631,11 @@ document.addEventListener('change', event => {
   if (control.dataset.control === 'date' && control.value && control.checkValidity()) {
     state.date = control.value;
     state.month = state.date.slice(0, 7);
+    saveLocation();
     render();
   } else if (control.dataset.control === 'month' && control.value && control.checkValidity()) {
     state.month = control.value;
+    saveLocation();
     render();
   } else if (control.form?.dataset.form === 'settlement' && ['partyId', 'date'].includes(control.name)) refreshSettlement(control.form);
 });
@@ -538,6 +643,12 @@ document.addEventListener('change', event => {
 document.addEventListener('input', event => {
   const form = event.target.form;
   if (form?.querySelector('[data-invoice-total]')) form.querySelector('[data-invoice-total]').innerHTML = cash(formTotal(form));
+  const creditTotal = form?.querySelector('[data-credit-total]');
+  if (creditTotal) {
+    const quantity = Math.round(Number(form.elements.quantity.value) * 1000);
+    const price = Math.round(Number(form.elements.rate.value) * 100);
+    creditTotal.innerHTML = cash(Math.round(quantity * price / 1000));
+  }
 });
 
 document.addEventListener('submit', async event => {
@@ -570,7 +681,11 @@ document.addEventListener('submit', async event => {
     }
     const result = await api('/api/action', { ...data, type });
     state.ledger = result.ledger;
-    if (data.date) { state.date = data.date; state.month = data.date.slice(0, 7); }
+    if (data.date) {
+      state.date = data.date;
+      state.month = data.date.slice(0, 7);
+      saveLocation();
+    }
     dialog.close();
     render();
     flash(type === 'close' ? 'تم إقفال اليوم وحفظ نتيجته.' : 'تم حفظ العملية.');
@@ -590,8 +705,9 @@ document.addEventListener('submit', async event => {
 
 async function loadLedger(session) {
   const { ledger, today } = await api('/api/ledger');
-  Object.assign(state, { ledger, account: session.account, hosted: Boolean(session.hosted), today, date: today, month: today.slice(0, 7), page: 'dashboard', query: '', filter: '' });
-  render();
+  Object.assign(state, { ledger, account: session.account, hosted: Boolean(session.hosted), today, query: '', filter: '' });
+  restoreLocation(history.state);
+  saveLocation();
 }
 
 try {

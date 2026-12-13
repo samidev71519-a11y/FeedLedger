@@ -63,3 +63,16 @@ test('the hosted API checks identity and origin before persisting a signed-in ed
   assert.equal((await (await request('/api/session', headers)).json()).hosted, true);
   assert.equal((await (await request('/api/ledger', headers)).json()).ledger.products[0].name, 'ذرة');
 });
+
+test('the hosted app serves the same app shell on direct desktop page links', sqliteRequired, async () => {
+  const worker = makeWorker({ '/': ['<main>دفتر الأعلاف</main>', 'text/html'] });
+  const db = database();
+  const headers = { 'oai-authenticated-user-id': 'owner' };
+  const request = path => worker.fetch(new Request('https://feedledger.example' + path, { headers }), { DB: db });
+  for (const path of ['/sales', '/purchases', '/inventory', '/accounts', '/activity', '/reports', '/settings']) {
+    const response = await request(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(await response.text(), '<main>دفتر الأعلاف</main>');
+  }
+  assert.equal((await request('/unknown-page')).status, 404);
+});
