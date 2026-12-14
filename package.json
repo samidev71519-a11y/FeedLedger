@@ -2,6 +2,22 @@
   "name": "feedledger",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node server.mjs", "test": "node --test", "build:sites": "node hosting/build.mjs" },
-  "engines": { "node": ">=20" }
+  "scripts": {
+    "start": "npm run start:web",
+    "test": "npm run test:postgres",
+    "build": "npm run db:generate && npm run build -w @feedledger/api && npm run build -w @feedledger/web",
+    "db:generate": "npm run db:generate -w @feedledger/api",
+    "db:migrate": "npm run db:migrate -w @feedledger/api",
+    "dev:web": "npm run dev -w @feedledger/web",
+    "start:web": "npm run start -w @feedledger/web",
+    "start:api": "npm run start -w @feedledger/api",
+    "test:postgres": "npm run test:postgres -w @feedledger/api"
+  },
+  "engines": {
+    "node": "^20.19 || ^22.12 || >=24"
+  },
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ]
 }

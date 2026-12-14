@@ -1,0 +1,92 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PartyRole {
+  customer
+  supplier
+}
+
+enum MovementType {
+  purchase
+  cash
+  credit
+  expense
+  collection
+  supplierPayment
+}
+
+enum PaymentMethod {
+  cash
+  transfer
+  card
+}
+
+model Party {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String
+  role      PartyRole
+  phone     String?
+  movements Movement[]
+
+  @@unique([role, name])
+}
+
+model BusinessDay {
+  date      DateTime    @id @db.Date
+  revision  Int         @default(0)
+  movements Movement[]
+  closure   DayClosure?
+}
+
+model Movement {
+  number       Int           @id @default(autoincrement())
+  type         MovementType
+  date         DateTime      @db.Date
+  day          BusinessDay   @relation(fields: [date], references: [date])
+  partyId      String?       @db.Uuid
+  party        Party?        @relation(fields: [partyId], references: [id])
+  quantity     Int?
+  rate         BigInt?
+  amount       BigInt
+  initialPaid  BigInt        @default(0)
+  method       PaymentMethod?
+  dueDate      DateTime?     @db.Date
+  label        String?
+  note         String?
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  applications Allocation[] @relation("Settlement")
+  receipts     Allocation[] @relation("Invoice")
+
+  @@index([date, type])
+  @@index([partyId, date, number])
+}
+
+model Allocation {
+  settlementNumber Int
+  settlement       Movement @relation("Settlement", fields: [settlementNumber], references: [number])
+  invoiceNumber    Int
+  invoice          Movement @relation("Invoice", fields: [invoiceNumber], references: [number])
+  amount           BigInt
+
+  @@id([settlementNumber, invoiceNumber])
+  @@index([invoiceNumber])
+}
+
+model DayClosure {
+  date      DateTime    @id @db.Date
+  day       BusinessDay @relation(fields: [date], references: [date])
+  closedAt  DateTime    @default(now()) @db.Timestamptz(3)
+  cash      BigInt
+  credit    BigInt
+  sales     BigInt
+  purchases BigInt
+  expenses  BigInt
+  net       BigInt
+}
