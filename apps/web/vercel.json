@@ -1,0 +1,5 @@
+{
+  "framework": "nextjs",
+  "installCommand": "cd ../.. && npm ci",
+  "buildCommand": "cd ../.. && FEEDLEDGER_EMBEDDED_API=1 npm run build"
+}

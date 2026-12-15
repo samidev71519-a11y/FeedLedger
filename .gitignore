@@ -1,3 +1,10 @@
 data/
 dist/
 *.log
+node_modules/
+.next/
+.env
+.env.local
+*.tsbuildinfo
+apps/api/src/generated/
+next-env.d.ts
