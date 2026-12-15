@@ -1,10 +1,15 @@
 import type { NextConfig } from 'next';
 
+const embeddedApi = process.env.FEEDLEDGER_EMBEDDED_API === '1';
 const api = process.env.FEEDLEDGER_API_URL ?? 'http://127.0.0.1:4000';
+
 const config: NextConfig = {
   poweredByHeader: false,
+  serverExternalPackages: ['@feedledger/api'],
   async rewrites() {
-    return [{ source: '/api/:path*', destination: api + '/api/:path*' }];
+    return {
+      beforeFiles: embeddedApi ? [] : [{ source: '/api/:path*', destination: api + '/api/:path*' }],
+    };
   },
 };
 

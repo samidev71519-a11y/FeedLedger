@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { formatMoney, type Money as Amount } from './model';
+import { formatMoney, type Money as Amount } from './format';
 
 export function Money({ value }: { value: Amount }) {
   return <span className="money"><bdi>{formatMoney(value)}</bdi><small> ر.س</small></span>;

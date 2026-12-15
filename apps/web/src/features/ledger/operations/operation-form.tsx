@@ -1,11 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Money } from './components';
-import { dateLabel, decimalInput, methods, outcomes, type Account, type Day, type Operation, type Role } from './model';
-
-export const titles: Record<Operation, string> = {
-  account: 'إضافة عميل أو مورد', purchase: 'شراء قضب', credit: 'بيع آجل', cash: 'تسجيل إجمالي الكاش',
-  expense: 'تسجيل مصروف', settlement: 'تحصيل أو سداد', close: 'إقفال اليوم',
-};
+import { Money } from '../../../shared/components';
+import { dateLabel, decimalInput } from '../../../shared/format';
+import { methods, outcomes, type Account, type Day, type Operation, type Role } from '../ledger-model';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="field"><span>{label}</span>{children}</label>;

@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from '../src/app';
-import { Database } from '../src/database';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/database/prisma.service';
 
 test('مسار يوم كامل في PostgreSQL مع تحصيل لاحق وإقفال دائم', async () => {
   const url = process.env.TEST_DATABASE_URL;
@@ -43,7 +43,7 @@ test('مسار يوم كامل في PostgreSQL مع تحصيل لاحق وإقف
 
   try {
     assert.deepEqual(await get('/accounts'), [], 'The test database must be empty.');
-    assert.equal(await app.get(Database).businessDay.count(), 0, 'The test database must have no business days.');
+    assert.equal(await app.get(PrismaService).businessDay.count(), 0, 'The test database must have no business days.');
     const supplier = await post('/accounts', { name: 'مورد الوادي', role: 'supplier' });
     const customer = await post('/accounts', { name: 'مزرعة الوادي', role: 'customer' });
 

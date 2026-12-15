@@ -1,4 +1,4 @@
-import type { Movement, DayClosure } from './generated/prisma/client';
+import type { Movement, DayClosure } from '../generated/prisma/client';
 
 export type Summary = Pick<DayClosure, 'cash' | 'credit' | 'sales' | 'purchases' | 'expenses' | 'net'>;
 

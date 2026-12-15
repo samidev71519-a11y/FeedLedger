@@ -1,10 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { z } from 'zod';
+import { dateOnly, today } from './ledger-date';
 
-const riyadh = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' });
-export const today = () => riyadh.format(new Date());
-export const dateKey = (date: Date) => date.toISOString().slice(0, 10);
-export const dateOnly = (value: string) => new Date(value + 'T00:00:00Z');
 const dateInput = z.iso.date({ error: 'اختر تاريخًا صالحًا.' }).refine(value => value >= '0001-01-01', 'اختر تاريخًا صالحًا.');
 export const pastDate = dateInput.refine(value => value <= today(), 'اختر تاريخًا لا يتجاوز اليوم.').transform(dateOnly);
 
