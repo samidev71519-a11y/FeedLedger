@@ -1,9 +1,9 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { formatMoney, type Money as Amount } from './format';
+import { currencyName, currencySymbol, formatMoney, type Money as Amount } from './format';
 
 export function Money({ value }: { value: Amount }) {
-  return <span className="money"><bdi>{formatMoney(value)}</bdi><small> ر.س</small></span>;
+  return <span className="money"><bdi>{formatMoney(value)}</bdi><small title={currencyName}> {currencySymbol}</small></span>;
 }
 
 export function Panel({ title, children, action, className = '' }: {
