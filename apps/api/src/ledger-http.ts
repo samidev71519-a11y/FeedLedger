@@ -2,6 +2,9 @@ import 'reflect-metadata';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { AuthService } from './auth/auth.service';
+
+export { sessionCookieName } from './auth/auth-session';
 
 export async function createLedgerApp() {
   const app = await NestFactory.create(AppModule, { abortOnError: false });
@@ -10,18 +13,31 @@ export async function createLedgerApp() {
 }
 
 type RequestHandler = (req: IncomingMessage, res: ServerResponse) => void;
-let handler: Promise<RequestHandler> | undefined;
+let application: ReturnType<typeof createLedgerApp> | undefined;
 
-export async function handleLedgerRequest(req: IncomingMessage, res: ServerResponse) {
-  handler ??= createLedgerApp()
+function getLedgerApp() {
+  application ??= createLedgerApp()
     .then(async app => {
       await app.init();
-      return app.getHttpAdapter().getInstance() as RequestHandler;
+      return app;
     })
     .catch(error => {
-      handler = undefined;
+      application = undefined;
       throw error;
     });
+  return application;
+}
 
-  (await handler)(req, res);
+export async function handleLedgerRequest(req: IncomingMessage, res: ServerResponse) {
+  const app = await getLedgerApp();
+  const handler = app.getHttpAdapter().getInstance() as RequestHandler;
+  handler(req, res);
+}
+
+export async function getLedgerSession(cookie: string) {
+  return (await getLedgerApp()).get(AuthService).session(cookie);
+}
+
+export async function needsLedgerSetup() {
+  return (await getLedgerApp()).get(AuthService).setupRequired();
 }

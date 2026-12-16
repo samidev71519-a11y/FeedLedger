@@ -20,8 +20,11 @@ test('مسار يوم كامل في PostgreSQL مع تحصيل لاحق وإقف
   }
 
   let app = await start();
-  const request = async (path: string, body?: object) => fetch(await app.getUrl() + '/api' + path, body === undefined ? {} : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  let cookie = '';
+  const request = async (path: string, body?: object, session = cookie) => fetch(await app.getUrl() + '/api' + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { cookie: session, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   const get = async (path: string) => {
     const response = await request(path);
@@ -42,6 +45,30 @@ test('مسار يوم كامل في PostgreSQL مع تحصيل لاحق وإقف
   const close = async (date: string) => action('close', date, { confirmed: true, expectedRevision: (await day(date)).revision });
 
   try {
+    assert.equal((await request('/day')).status, 401);
+    assert.deepEqual(await get('/auth/setup'), { required: true });
+    const first = { username: 'admin', password: 'demo-password-1' };
+    await post('/auth/setup', first);
+    await post('/auth/setup', { ...first, username: 'another' }, 409);
+    const rejected = await request('/auth/login', { ...first, password: 'bad-password' });
+    assert.equal(rejected.status, 401);
+    assert.equal(rejected.headers.get('set-cookie'), null);
+    const login = await request('/auth/login', first);
+    assert.equal(login.status, 200);
+    const header = login.headers.get('set-cookie') ?? '';
+    assert.match(header, /HttpOnly; SameSite=Strict/);
+    cookie = header.split(';')[0];
+    assert.equal((await get('/auth/session')).username, first.username);
+    const second = { username: 'employee', password: 'demo-password-2' };
+    assert.equal((await request('/auth/users', second, '')).status, 401);
+    await post('/auth/users', second);
+    const secondLogin = await request('/auth/login', second, '');
+    assert.equal(secondLogin.status, 200);
+    const secondCookie = (secondLogin.headers.get('set-cookie') ?? '').split(';')[0];
+    assert.equal((await request('/day', undefined, secondCookie)).status, 200);
+    assert.equal((await request('/auth/logout', {}, secondCookie)).status, 200);
+    assert.equal((await request('/day', undefined, secondCookie)).status, 401);
+
     assert.deepEqual(await get('/accounts'), [], 'The test database must be empty.');
     assert.equal(await app.get(PrismaService).businessDay.count(), 0, 'The test database must have no business days.');
     const supplier = await post('/accounts', { name: 'مورد الوادي', role: 'supplier' });
@@ -109,6 +136,7 @@ test('مسار يوم كامل في PostgreSQL مع تحصيل لاحق وإقف
 
     await app.close();
     app = await start();
+    assert.equal((await get('/auth/session')).username, first.username);
     assert.deepEqual(await get('/reports/2026-01'), report);
     assert.equal((await get('/accounts/' + customer.id)).balance, '20002');
     assert.equal((await get('/accounts/' + supplier.id)).balance, '250000');

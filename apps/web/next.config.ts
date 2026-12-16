@@ -5,7 +5,8 @@ const api = process.env.FEEDLEDGER_API_URL ?? 'http://127.0.0.1:4000';
 
 const config: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ['@feedledger/api'],
+  env: { FEEDLEDGER_BACKEND_EMBEDDED: embeddedApi ? '1' : '0' },
+  serverExternalPackages: ['@feedledger/api', '@nestjs/common', '@nestjs/core', '@nestjs/platform-express'],
   async rewrites() {
     return {
       beforeFiles: embeddedApi ? [] : [{ source: '/api/:path*', destination: api + '/api/:path*' }],
