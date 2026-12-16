@@ -90,3 +90,21 @@ model DayClosure {
   expenses  BigInt
   net       BigInt
 }
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  username      String    @unique
+  passwordHash  String
+  failedLogins  Int       @default(0)
+  lockedUntil   DateTime? @db.Timestamptz(3)
+  sessions      Session[]
+}
+
+model Session {
+  tokenHash String   @id
+  userId    String   @db.Uuid
+  expiresAt DateTime @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}

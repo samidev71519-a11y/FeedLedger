@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { BarChart3, CalendarDays, Clock, LayoutDashboard, ShoppingBag, ShoppingCart, UsersRound, Wheat } from 'lucide-react';
+import { BarChart3, CalendarDays, Clock, LayoutDashboard, ShoppingBag, ShoppingCart, UserRoundPlus, UsersRound, Wheat } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { dateLabel } from '../../shared/format';
+import { LogoutButton } from '../auth/logout-button';
 import { pages, type Page } from './navigation';
 
 const icons = {
@@ -25,6 +26,10 @@ export function LedgerShell({ page, query, today, children }: {
       <nav aria-label="التنقل الرئيسي">
         <div className="nav-group"><span>المتابعة</span>{(['dashboard', 'activity', 'reports'] as const).map(navLink)}</div>
         <div className="nav-group"><span>العمليات</span>{(['sales', 'purchases', 'accounts'] as const).map(navLink)}</div>
+        <div className="nav-group"><span>الحساب</span>
+          <Link href="/users" className="nav-item"><UserRoundPlus aria-hidden />إضافة مستخدم</Link>
+          <LogoutButton />
+        </div>
       </nav>
     </aside>
     <div className="workspace">

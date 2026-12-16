@@ -26,6 +26,7 @@
 
 | الشاشة | المسار | المعاينة |
 | --- | --- | --- |
+| تسجيل الدخول | `/login` | [لقطة الكمبيوتر](https://framerusercontent.com/screenshots/on-demand/460525e9-19f3-4b69-8f46-83271f9f10c5.jpg) |
 | لوحة اليوم | `/` | [لقطة الكمبيوتر](https://framerusercontent.com/screenshots/on-demand/ac0a54d2-f930-4e03-b1ea-60e18988beb0.jpg) |
 | المبيعات | `/sales` | [الكاش والمبيعات الآجلة](https://framerusercontent.com/screenshots/on-demand/38636211-1e63-4823-86c7-74ebf05c1bb6.jpg) |
 | المشتريات | `/purchases` | [مشتريات القضب حسب المورد](https://framerusercontent.com/screenshots/on-demand/6de3b9e4-5f1e-4c23-8f63-792ee0bc2619.jpg) |
