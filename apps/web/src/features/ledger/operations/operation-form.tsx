@@ -1,10 +1,19 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Money } from '../../../shared/components';
-import { dateLabel, decimalInput } from '../../../shared/format';
+import { currencyName, dateLabel, decimalInput, formatMoney, ungroupDecimalInput } from '../../../shared/format';
+import { GroupedDecimalInput, type GroupedDecimalInputProps } from '../../../shared/grouped-decimal-input';
 import { methods, outcomes, type Account, type Day, type Operation, type Role } from '../ledger-model';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="field"><span>{label}</span>{children}</label>;
+}
+
+function DecimalField({ label, currency, ...props }: GroupedDecimalInputProps & { label: string; currency?: boolean }) {
+  const unitId = useId();
+  return <div>
+    <Field label={label}><GroupedDecimalInput {...props} aria-describedby={currency ? unitId : undefined} /></Field>
+    {currency && <small id={unitId} className="form-help">{currencyName}</small>}
+  </div>;
 }
 
 function PaymentMethod() {
@@ -30,8 +39,7 @@ export function OperationForm({ operation, day, accounts, initialRole, busy, err
   const credit = units !== null && rate !== null ? (units * rate + 500n) / 1000n : null;
   const due = amountValue !== null && paidValue !== null && paidValue <= amountValue ? amountValue - paidValue : null;
   const cashEntry = day.movements.find(movement => movement.type === 'cash');
-  const cashAmount = BigInt(cashEntry?.amount ?? '0');
-  const cashDefault = cashEntry ? String(cashAmount / 100n) + '.' + String(cashAmount % 100n).padStart(2, '0') : '';
+  const cashDefault = cashEntry ? formatMoney(cashEntry.amount) : '';
   const requiresParty = operation === 'purchase' || operation === 'credit' || operation === 'settlement';
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -45,6 +53,10 @@ export function OperationForm({ operation, day, accounts, initialRole, busy, err
     if (operation === 'close') {
       onSubmit({ type: operation, date, confirmed: fields.confirmed === 'on', expectedRevision: day.revision }, date);
       return;
+    }
+    for (const name of ['amount', 'payment', 'quantity', 'rate']) {
+      const value = fields[name];
+      if (typeof value === 'string') fields[name] = ungroupDecimalInput(value);
     }
     for (const name of ['payment', 'dueDate']) if (fields[name] === '') delete fields[name];
     onSubmit({ ...fields, date, type: operation }, date);
@@ -70,7 +82,7 @@ export function OperationForm({ operation, day, accounts, initialRole, busy, err
       <Field label="الهاتف"><input className="form-control" name="phone" type="tel" maxLength={40} /></Field>
     </div> : operation === 'cash' ? <>
       <p className="form-total">{dateLabel(day.date)}</p>
-      <Field label="إجمالي مبيعات الكاش"><input className="form-control" name="amount" inputMode="decimal" defaultValue={cashDefault} required /></Field>
+      <DecimalField label="إجمالي مبيعات الكاش" name="amount" defaultValue={cashDefault} currency required />
       <p className="form-help">استخدم «تحصيل أو سداد» لدفعات العملاء على المبيعات الآجلة.</p>
     </> : <>
       <div className="form-grid">
@@ -81,21 +93,17 @@ export function OperationForm({ operation, day, accounts, initialRole, busy, err
             {parties.map(account => <option value={account.id} key={account.id}>{account.name}{!role && (account.role === 'supplier' ? ' · مورد' : ' · عميل')}</option>)}
           </select>
         </Field>}
-        {(operation === 'purchase' || operation === 'credit') && <Field label="عدد حلق القضب">
-          <input className="form-control" name="quantity" inputMode="decimal" value={quantity} onChange={event => setQuantity(event.target.value)} required />
-        </Field>}
-        {operation === 'credit' && <Field label="سعر الحلقة">
-          <input className="form-control" name="rate" inputMode="decimal" value={price} onChange={event => setPrice(event.target.value)} required />
-        </Field>}
+        {(operation === 'purchase' || operation === 'credit') && <DecimalField label="عدد حلق القضب" name="quantity" onValueChange={setQuantity} required />}
+        {operation === 'credit' && <DecimalField label="سعر الحلقة" name="rate" onValueChange={setPrice} currency required />}
         {operation === 'purchase' && <>
-          <Field label="إجمالي الشراء"><input className="form-control" name="amount" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} required /></Field>
-          <Field label="المدفوع للمورد"><input className="form-control" name="payment" inputMode="decimal" value={payment} onChange={event => setPayment(event.target.value)} placeholder="فارغ للدفع الكامل" /></Field>
+          <DecimalField label="إجمالي الشراء" name="amount" onValueChange={setAmount} currency required />
+          <DecimalField label="المدفوع للمورد" name="payment" onValueChange={setPayment} placeholder="فارغ للدفع الكامل" currency />
           <PaymentMethod />
         </>}
         {operation === 'credit' && <Field label="تاريخ الاستحقاق"><input className="form-control" name="dueDate" type="date" /></Field>}
         {operation === 'expense' && <Field label="وصف المصروف"><input className="form-control" name="label" required maxLength={120} /></Field>}
         {(operation === 'expense' || operation === 'settlement') && <>
-          <Field label={operation === 'expense' ? 'قيمة المصروف' : 'قيمة الدفعة'}><input className="form-control" name="amount" inputMode="decimal" required /></Field>
+          <DecimalField label={operation === 'expense' ? 'قيمة المصروف' : 'قيمة الدفعة'} name="amount" currency required />
           <PaymentMethod />
         </>}
         <Field label="ملاحظات"><input className="form-control" name="note" maxLength={240} /></Field>

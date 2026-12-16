@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ArrowLeft, ShoppingBag, ShoppingCart, TrendingDown, TrendingUp, UsersRound, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Money, Panel } from '../../../shared/components';
-import { dateLabel, formatMoney } from '../../../shared/format';
+import { currencyName, dateLabel, formatMoney } from '../../../shared/format';
 import { outcomes, type Day } from '../ledger-model';
 import { Metric, Status } from '../ledger-ui';
 import { CreditTable, MovementList } from '../movements/movement-tables';
@@ -30,7 +30,7 @@ function Week({ day, onSelect }: { day: Day; onSelect: (date: string) => void })
         const value = Number(point.summary?.net ?? 0);
         const height = Math.max(2, Math.round(Math.abs(value) / maximum * 44));
         const label = dateLabel(point.date) + (point.summary
-          ? ' · ' + outcomes[point.summary.outcome] + ' · ' + formatMoney(point.summary.net) + ' ر.س' + (point.closed ? ' · مقفل' : ' · مفتوح')
+          ? ' · ' + outcomes[point.summary.outcome] + ' · ' + formatMoney(point.summary.net) + ' ' + currencyName + (point.closed ? ' · مقفل' : ' · مفتوح')
           : ' · لا توجد حركات');
         return <button key={point.date} onClick={() => onSelect(point.date)} aria-label={label} title={label} aria-pressed={point.date === day.date}>
           <span className="bar-area"><span className={'bar ' + (value < 0 ? 'loss' : value > 0 ? 'profit' : 'even') + (point.summary && !point.closed ? ' provisional' : '')}
